@@ -403,6 +403,9 @@ function drawEric(){
   /* shadow */
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 12, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+  /* body, drawn in Eric's facing frame so the cap brim stays behind him */
+  ctx.save();
+  ctx.rotate(eric.face + Math.PI / 2);
   /* legs / boots */
   ctx.fillStyle = '#274b63';
   ctx.fillRect(-9, 4, 7, 10); ctx.fillRect(2, 4, 7, 10);
@@ -411,12 +414,26 @@ function drawEric(){
   ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fb8500';
   ctx.fillRect(-13, -3, 26, 5);
-  /* head + cap */
+  /* silver cross on a chain, at his chest */
+  ctx.strokeStyle = '#d7dee2'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-4, -11); ctx.lineTo(0, -8.5); ctx.lineTo(4, -11);
+  ctx.stroke();
+  ctx.strokeStyle = '#eef3f5'; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -8.5); ctx.lineTo(0, -3.5);
+  ctx.moveTo(-2, -7); ctx.lineTo(2, -7);
+  ctx.stroke();
+  /* head + grin */
   ctx.fillStyle = '#f2c094';
   ctx.beginPath(); ctx.arc(0, -13, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,50,20,0.55)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, -11.5, 3.4, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  /* backwards cap: dome over the front of the head, brim sticking out behind */
   ctx.fillStyle = '#219ebc';
-  ctx.beginPath(); ctx.arc(0, -15, 8, Math.PI, Math.PI * 2); ctx.fill();
-  ctx.fillRect(-8, -16, 16, 3);
+  ctx.beginPath(); ctx.arc(0, -14.5, 8, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillRect(-3, -6.5, 6, 5);
+  ctx.restore();
   ctx.restore();
   /* washer wand toward aim */
   var wx = x + Math.cos(ang) * 16, wy = y + Math.sin(ang) * 16;
