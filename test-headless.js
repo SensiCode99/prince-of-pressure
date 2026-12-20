@@ -1,4 +1,4 @@
-/* Headless tests for Power Wash: Florida Roofs.
+/* Headless tests for Prince of Pressure.
    Loads the game's <script> in a Node vm with DOM/canvas/audio stubs,
    then drives it through the window.PW test hooks.
    Run: node test-headless.js   (exit 0 = all pass) */

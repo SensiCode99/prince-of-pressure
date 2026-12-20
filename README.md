@@ -1,6 +1,6 @@
-# 💦 Power Wash: Florida Roofs
+# 👑 Prince of Pressure
 
-**Eric's Florida Jobs #1** — a satisfying power-washing game. Eric (a friend of the
+**Eric's Florida Jobs #1 · Power Wash: Florida Roofs** — a satisfying power-washing game. Eric (a friend of the
 studio, and the star of this series) takes his pressure washer up a ladder to a
 Florida roof: terracotta tiles buried under algae-green grime. Strip the dirt away
 in real time, beat the stubborn patches, and don't stop until the roof shines.
