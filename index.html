@@ -27,6 +27,22 @@
   .hbtn:active { transform:scale(.94); }
   #hudMsg { position:fixed; top:58px; left:0; right:0; text-align:center; z-index:5; pointer-events:none;
     color:#ffd75e; font-weight:800; font-size:15px; text-shadow:0 1px 3px #000; min-height:18px; }
+  #banner { position:fixed; top:96px; left:0; right:0; text-align:center; z-index:6; pointer-events:none;
+    color:#fff; font-weight:900; font-size:clamp(20px,4.5vw,32px); letter-spacing:.02em;
+    text-shadow:0 2px 0 rgba(6,52,77,.9), 0 4px 16px rgba(0,0,0,.65); opacity:0; }
+  #banner.pop { animation:bannerPop 1.6s ease forwards; }
+  @keyframes bannerPop { 0% { opacity:0; transform:scale(.7) translateY(8px); }
+    14% { opacity:1; transform:scale(1.08) translateY(0); } 26% { transform:scale(1); }
+    78% { opacity:1; } 100% { opacity:0; transform:scale(1) translateY(-8px); } }
+  #nozzles { position:fixed; left:0; right:0; bottom:26px; display:flex; justify-content:center; gap:8px; z-index:5; }
+  .nbtn { pointer-events:auto; min-width:86px; min-height:44px; padding:6px 10px; border-radius:12px;
+    border:1px solid rgba(140,220,255,.4); background:rgba(4,30,44,.85); color:#cfeefc;
+    font-size:13px; font-weight:800; cursor:pointer; line-height:1.15; }
+  .nbtn small { display:block; font-size:9px; font-weight:700; letter-spacing:.07em; color:#8fd8ff; }
+  .nbtn.on { background:linear-gradient(180deg,#7ce0ff,#2fb3ec); color:#04263b; border-color:#bff0ff;
+    box-shadow:0 0 14px rgba(95,212,255,.55); }
+  .nbtn.on small { color:#0b5d84; }
+  .nbtn:active { transform:scale(.95); }
   #help { position:fixed; left:0; right:0; bottom:4px; text-align:center; z-index:4; pointer-events:none;
     color:rgba(230,248,255,.75); font-size:11px; text-shadow:0 1px 2px #000; padding:0 6px; }
   /* ---------- overlays ---------- */
@@ -49,13 +65,20 @@
 
 <div id="hud">
   <div class="chip"><small>CLEANED</small><span id="hudPct">0%</span></div>
+  <div class="chip"><small>SCORE</small><span id="hudScore">0</span></div>
   <div id="pressWrap"><div id="pressFill"></div><span id="pressLbl">PRESSURE</span></div>
   <div class="chip"><small>TIME</small><span id="hudTime">0:00</span></div>
   <button class="hbtn" id="btnMute" title="Sound on/off">🔊</button>
   <button class="hbtn" id="btnPause" title="Pause (P)">⏸</button>
 </div>
 <div id="hudMsg"></div>
-<div id="help">Drag / WASD to move Eric · hold to spray · dark stubborn grime needs a slow pass · P pauses</div>
+<div id="banner"></div>
+<div id="nozzles">
+  <button class="nbtn on" id="btnFan"><small>1 · NOZZLE</small>🌊 Fan</button>
+  <button class="nbtn" id="btnJet"><small>2 · NOZZLE</small>🎯 Jet</button>
+  <button class="nbtn" id="btnTurbo"><small>3 · NOZZLE</small>🌀 Turbo</button>
+</div>
+<div id="help">Drag / WASD to move Eric · hold to spray · 1/2/3 swap nozzles — Jet melts stubborn grime · P pauses</div>
 
 <div class="screen" id="startScreen">
   <h1>👑 PRINCE OF PRESSURE</h1>
@@ -63,8 +86,9 @@
   <p>Eric's got a pressure washer, a ladder, and a roof full of Florida algae.
      Blast the grime off every terracotta tile until the roof shines.
      <b>Dark stubborn patches</b> need a slower pass. Clean <b>98%</b> to finish the job!</p>
-  <p>🖱️ <b>Desktop:</b> WASD / arrows move · mouse aims · hold click or SPACE to spray<br>
-     📱 <b>Mobile:</b> touch &amp; drag — Eric follows your finger and sprays</p>
+  <p>🖱️ <b>Desktop:</b> WASD / arrows move · mouse aims · hold click or SPACE to spray · <b>1/2/3</b> swap nozzles<br>
+     📱 <b>Mobile:</b> touch &amp; drag — Eric follows your finger and sprays · tap a nozzle button below<br>
+     🌊 <b>Fan</b> for wide passes · 🎯 <b>Jet</b> melts stubborn grime · 🌀 <b>Turbo</b> rinses fast up close</p>
   <button class="bigbtn" id="btnStart">START WASHING ▶</button>
 </div>
 
@@ -89,11 +113,19 @@ var W = 920, H = 640;
 var TILE = 40, COLS = 23, ROWS = 16, NTILES = COLS * ROWS;
 var WIN_PCT = 98;              /* % of grime that must be gone to win */
 var CLEAN_EPS = 0.08;          /* a tile counts clean at/below this dirt */
-var SPRAY_RANGE = 138;         /* spray reach in px */
-var SPRAY_HALF = 0.46;         /* spray cone half-angle, radians */
-var CLEAN_RATE = 1.55;         /* dirt removed per second at cone centre */
+var SPRAY_RANGE = 138;         /* spray reach in px (Fan nozzle) */
+var SPRAY_HALF = 0.46;         /* spray cone half-angle, radians (Fan nozzle) */
+var CLEAN_RATE = 1.55;         /* dirt removed per second at cone centre (Fan) */
 var STUBBORN_RATE = 0.5;       /* stubborn grime cleans at this fraction */
-var PRESS_MAX = 100, PRESS_DRAIN = 26, PRESS_REGEN = 21, PRESS_UNLOCK = 25;
+/* Nozzles: one washer, three ways to throw water. Jet trades width for
+   reach and bite (the stubborn-grime tool); Turbo trades reach for a
+   fast, thirsty rinse up close. Keys 1/2/3 or the HUD buttons swap. */
+var NOZZLES = [
+  { name:'Fan',   half:0.46, range:138, rate:1.55, drain:26 },
+  { name:'Jet',   half:0.15, range:196, rate:2.45, drain:33 },
+  { name:'Turbo', half:0.64, range:112, rate:1.95, drain:31 }
+];
+var PRESS_MAX = 100, PRESS_REGEN = 21, PRESS_UNLOCK = 25;
 var ERIC_SPEED = 215, ERIC_R = 14;
 
 /* ================= state ================= */
@@ -103,11 +135,21 @@ var elapsed = 0;
 var pressure = PRESS_MAX, recharging = false;
 var spraying = false;
 var stubbornCleaned = 0, score = 0;
+var nozzle = 0;                /* index into NOZZLES */
+var milestonesHit = 0;         /* bitmask of 25/50/75/90% banners shown */
+var MILESTONES = [
+  { pct:25, msg:'25% — THE ROOF IS WAKING UP! 🌤️' },
+  { pct:50, msg:'HALFWAY THERE! 💪' },
+  { pct:75, msg:'75% — LOOK AT IT SHINE! ✨' },
+  { pct:90, msg:'90% — HOME STRETCH! 🏁' }
+];
 
 var dirt = new Float32Array(NTILES);
 var stubborn = new Uint8Array(NTILES);
 var tileLight = new Float32Array(NTILES);
 var tileCounted = new Uint8Array(NTILES);
+var tileDone = new Uint8Array(NTILES);    /* tile fully cleaned (sparkle/score paid) */
+var tileNoise = new Float32Array(NTILES * 3); /* per-tile grime blotch seeds */
 var initialDirt = 1;
 
 var eric = { x: W/2, y: H/2 + 60, face: -Math.PI/2 };
@@ -121,7 +163,8 @@ var keys = {};
 var cv = document.getElementById('cv');
 var ctx = cv.getContext('2d');
 var el = {};
-['hudPct','hudTime','pressFill','pressLbl','hudMsg','btnMute','btnPause',
+['hudPct','hudScore','hudTime','pressFill','pressLbl','hudMsg','banner','btnMute','btnPause',
+ 'btnFan','btnJet','btnTurbo',
  'startScreen','pauseScreen','winScreen','winStats','btnStart','btnResume','btnAgain']
  .forEach(function(id){ el[id] = document.getElementById(id); });
 
@@ -189,8 +232,12 @@ function genRoof(){
   var i, x, y;
   for (i = 0; i < NTILES; i++){
     dirt[i] = 0.5 + Math.random() * 0.5;
-    stubborn[i] = 0; tileCounted[i] = 0;
+    stubborn[i] = 0; tileCounted[i] = 0; tileDone[i] = 0;
     tileLight[i] = (Math.random() - 0.5) * 14;
+    /* deterministic blotch seeds so the grime pattern is stable per tile */
+    tileNoise[i * 3]     = ((i * 7919) % 13) / 13;
+    tileNoise[i * 3 + 1] = ((i * 104729) % 17) / 17;
+    tileNoise[i * 3 + 2] = ((i * 1299709) % 11) / 11;
   }
   /* algae patches: blobs of heavier grime */
   for (var p = 0; p < 9; p++){
@@ -231,18 +278,35 @@ function startGame(){
   eric.x = W/2; eric.y = H/2 + 60; eric.face = -Math.PI/2;
   aim.x = eric.x; aim.y = eric.y - 120;
   elapsed = 0; pressure = PRESS_MAX; recharging = false;
-  spraying = false; score = 0; particles.length = 0;
+  spraying = false; score = 0; nozzle = 0; milestonesHit = 0;
+  particles.length = 0;
   mode = 'playing'; paused = false;
   el.startScreen.classList.add('hidden');
   el.winScreen.classList.add('hidden');
   el.pauseScreen.classList.add('hidden');
   updateHud();
 }
+function showBanner(msg){
+  el.banner.textContent = msg;
+  el.banner.classList.remove('pop');
+  /* restart the CSS animation */
+  void el.banner.offsetWidth;
+  el.banner.classList.add('pop');
+}
+function setNozzle(n){
+  if (n < 0 || n >= NOZZLES.length) return;
+  var changed = n !== nozzle;
+  nozzle = n;
+  if (changed && mode === 'playing')
+    showBanner(NOZZLES[n].name.toUpperCase() + ' NOZZLE ' +
+      (n === 0 ? '🌊' : n === 1 ? '🎯' : '🌀'));
+  updateHud();
+}
 function winGame(){
   mode = 'won';
   spraying = false; hiss(false);
   var timeBonus = Math.max(0, 1200 - Math.floor(elapsed) * 2);
-  score = Math.round(cleanPct() * 10) + timeBonus + stubbornCleaned * 30;
+  score += timeBonus;
   el.winStats.innerHTML =
     '⏱️ Time: <b>' + fmtTime(elapsed) + '</b><br>' +
     '🧽 Cleaned: <b>' + cleanPct().toFixed(1) + '%</b><br>' +
@@ -288,9 +352,10 @@ function update(dt){
   if (!input.pointer && (mx || my)) aimAng = eric.face;
 
   /* --- pressure --- */
+  var noz = NOZZLES[nozzle];
   spraying = wantSpray && !recharging && pressure > 0;
   if (spraying){
-    pressure -= PRESS_DRAIN * dt;
+    pressure -= noz.drain * dt;
     if (pressure <= 0){ pressure = 0; recharging = true; spraying = false; }
   } else {
     pressure += PRESS_REGEN * dt;
@@ -301,41 +366,73 @@ function update(dt){
 
   /* --- cleaning --- */
   if (spraying){
-    var cosHalf = Math.cos(SPRAY_HALF);
+    var cosHalf = Math.cos(noz.half);
     for (var i = 0; i < NTILES; i++){
       if (dirt[i] <= 0) continue;
       var tx = (i % COLS) * TILE + TILE/2, ty = Math.floor(i / COLS) * TILE + TILE/2;
       var vx = tx - eric.x, vy = ty - eric.y;
       var vd = Math.sqrt(vx*vx + vy*vy);
-      if (vd > SPRAY_RANGE + TILE) continue;
+      if (vd > noz.range + TILE) continue;
       var dot = (vx * Math.cos(aimAng) + vy * Math.sin(aimAng)) / (vd || 1);
       if (dot < cosHalf) continue;
-      var fall = 1 - Math.min(1, vd / (SPRAY_RANGE + TILE)) * 0.55;
-      var rate = CLEAN_RATE * fall * (stubborn[i] ? STUBBORN_RATE : 1);
+      var fall = 1 - Math.min(1, vd / (noz.range + TILE)) * 0.55;
+      var rate = noz.rate * fall * (stubborn[i] ? STUBBORN_RATE : 1);
       dirt[i] = Math.max(0, dirt[i] - rate * dt);
       if (stubborn[i] && !tileCounted[i] && dirt[i] <= CLEAN_EPS){
         tileCounted[i] = 1; stubbornCleaned++;
       }
+      if (!tileDone[i] && dirt[i] <= CLEAN_EPS){
+        tileDone[i] = 1;
+        score += stubborn[i] ? 30 : 10;
+        spawnSparkle(tx, ty);
+      }
     }
-    spawnSpray(aimAng);
+    spawnSpray(aimAng, noz);
   }
   stepParticles(dt);
 
-  if (cleanPct() >= WIN_PCT) winGame();
+  /* --- milestone banners: progress you can feel --- */
+  var pctNow = cleanPct();
+  for (var mi = 0; mi < MILESTONES.length; mi++){
+    if (pctNow >= MILESTONES[mi].pct && !(milestonesHit & (1 << mi))){
+      milestonesHit |= (1 << mi);
+      showBanner(MILESTONES[mi].msg);
+    }
+  }
+
+  if (pctNow >= WIN_PCT) winGame();
   updateHud();
 }
-function spawnSpray(ang){
+function spawnSpray(ang, noz){
   for (var i = 0; i < 3; i++){
-    if (particles.length > 260) break;
-    var a = ang + (Math.random() - 0.5) * SPRAY_HALF * 1.5;
+    if (particles.length > 340) break;
+    var a = ang + (Math.random() - 0.5) * noz.half * 1.5;
     var sp = 260 + Math.random() * 190;
-    particles.push({ x: eric.x + Math.cos(ang) * 20, y: eric.y + Math.sin(ang) * 20,
-      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.34 + Math.random() * 0.15 });
+    particles.push({ kind:'drop', x: eric.x + Math.cos(ang) * 20, y: eric.y + Math.sin(ang) * 20,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.34 + Math.random() * 0.15, max: 0.49 });
+    /* soft mist drifting off the impact wash */
+    if (Math.random() < 0.35 && particles.length <= 340){
+      var ma = ang + (Math.random() - 0.5) * noz.half * 2.2;
+      var md = noz.range * (0.45 + Math.random() * 0.5);
+      particles.push({ kind:'mist', x: eric.x + Math.cos(ma) * md, y: eric.y + Math.sin(ma) * md,
+        vx: (Math.random() - 0.5) * 22, vy: -14 - Math.random() * 16,
+        life: 0.55 + Math.random() * 0.3, max: 0.85 });
+    }
+  }
+}
+function spawnSparkle(x, y){
+  for (var i = 0; i < 5; i++){
+    if (particles.length > 380) break;
+    var a = Math.random() * Math.PI * 2, sp = 24 + Math.random() * 46;
+    particles.push({ kind:'spark', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 18,
+      life: 0.45 + Math.random() * 0.25, max: 0.7, rot: Math.random() * Math.PI });
   }
 }
 function stepParticles(dt){
   for (var i = particles.length - 1; i >= 0; i--){
     var p = particles[i];
+    if (p.kind === 'drop') p.vy += 300 * dt;          /* droplets arc and fall */
+    if (p.kind === 'spark'){ p.vy += 60 * dt; p.rot += 3.2 * dt; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
@@ -344,19 +441,35 @@ function stepParticles(dt){
 /* ================= render ================= */
 function render(){
   var x, y, i;
-  /* roof base: terracotta tiles, grime on top */
+  /* roof base: barrel tiles with sun shading, mottled grime on top */
   for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++){
     i = y * COLS + x;
-    var L = 38 + tileLight[i];
-    ctx.fillStyle = 'hsl(16,58%,' + L + '%)';
-    ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
     var d = dirt[i];
-    if (d > 0.01){
+    var clean = d <= 0.01;
+    /* clean tiles sit warmer and brighter — the before/after pop */
+    var L = 38 + tileLight[i] + (clean ? 7 : 0);
+    var hue = 16 + ((x * 7 + y * 3) % 5) - 2;   /* gentle per-tile hue drift */
+    var tg = ctx.createLinearGradient(x * TILE, y * TILE, x * TILE + TILE, y * TILE);
+    tg.addColorStop(0,   'hsl(' + hue + ',58%,' + (L - 5) + '%)');
+    tg.addColorStop(0.5, 'hsl(' + hue + ',62%,' + (L + 4) + '%)');  /* barrel crown catches light */
+    tg.addColorStop(1,   'hsl(' + hue + ',58%,' + (L - 5) + '%)');
+    ctx.fillStyle = tg;
+    ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+    if (!clean){
       var a = Math.min(1, d) * 0.94;
       ctx.fillStyle = stubborn[i]
         ? 'rgba(46,52,26,' + a + ')'
         : 'rgba(84,96,44,' + a + ')';
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      /* organic blotches, seeded per tile so the grime has texture */
+      var ba = a * 0.5;
+      ctx.fillStyle = stubborn[i] ? 'rgba(24,28,12,' + ba + ')' : 'rgba(52,64,26,' + ba + ')';
+      for (var b = 0; b < 3; b++){
+        var bx = x * TILE + 6 + tileNoise[i * 3 + b] * (TILE - 16);
+        var by = y * TILE + 6 + tileNoise[i * 3 + ((b + 1) % 3)] * (TILE - 16);
+        var br = 4 + tileNoise[i * 3 + ((b + 2) % 3)] * 6;
+        ctx.beginPath(); ctx.ellipse(bx, by, br, br * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      }
       if (d > 1){ /* extra crust ring on stubborn tiles */
         ctx.fillStyle = 'rgba(30,34,18,' + Math.min(0.5, (d - 1) * 0.5) + ')';
         ctx.fillRect(x * TILE + 5, y * TILE + 5, TILE - 10, TILE - 10);
@@ -364,6 +477,8 @@ function render(){
     } else {
       ctx.fillStyle = 'rgba(255,235,200,0.10)'; /* clean sheen */
       ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      ctx.fillStyle = 'rgba(255,250,230,0.20)'; /* sun stripe down the barrel crown */
+      ctx.fillRect(x * TILE + TILE * 0.38, y * TILE + 2, TILE * 0.24, TILE - 4);
     }
   }
   /* grout lines + ridge */
@@ -377,20 +492,41 @@ function render(){
 
   /* spray cone + droplets */
   if (spraying && mode === 'playing'){
+    var noz = NOZZLES[nozzle];
     var ang = Math.atan2(aim.y - eric.y, aim.x - eric.x);
-    var g = ctx.createRadialGradient(eric.x, eric.y, 8, eric.x, eric.y, SPRAY_RANGE);
+    var g = ctx.createRadialGradient(eric.x, eric.y, 8, eric.x, eric.y, noz.range);
     g.addColorStop(0, 'rgba(200,240,255,0.5)');
     g.addColorStop(1, 'rgba(200,240,255,0.02)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(eric.x, eric.y);
-    ctx.arc(eric.x, eric.y, SPRAY_RANGE, ang - SPRAY_HALF, ang + SPRAY_HALF);
+    ctx.arc(eric.x, eric.y, noz.range, ang - noz.half, ang + noz.half);
     ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(220,246,255,0.85)';
   for (i = 0; i < particles.length; i++){
     var p = particles[i];
-    ctx.fillRect(p.x - 1.6, p.y - 1.6, 3.2, 3.2);
+    var fade = Math.max(0, p.life / (p.max || 0.5));
+    if (p.kind === 'mist'){
+      ctx.fillStyle = 'rgba(215,242,255,' + (0.13 * fade) + ')';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 7 + (1 - fade) * 9, 0, Math.PI * 2); ctx.fill();
+    } else if (p.kind === 'spark'){
+      ctx.save();
+      ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+      ctx.fillStyle = 'rgba(255,224,120,' + (0.95 * fade) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, -6); ctx.lineTo(1.6, -1.6); ctx.lineTo(6, 0); ctx.lineTo(1.6, 1.6);
+      ctx.lineTo(0, 6); ctx.lineTo(-1.6, 1.6); ctx.lineTo(-6, 0); ctx.lineTo(-1.6, -1.6);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else {
+      /* droplet: a short streak along its velocity */
+      ctx.strokeStyle = 'rgba(220,246,255,' + (0.85 * fade) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * 0.018, p.y - p.vy * 0.018);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
   }
 
   drawEric();
@@ -455,6 +591,10 @@ function fmtTime(s){
 }
 function updateHud(){
   el.hudPct.textContent = cleanPct().toFixed(0) + '%';
+  el.hudScore.textContent = score;
+  el.btnFan.classList.toggle('on', nozzle === 0);
+  el.btnJet.classList.toggle('on', nozzle === 1);
+  el.btnTurbo.classList.toggle('on', nozzle === 2);
   el.hudTime.textContent = fmtTime(elapsed);
   el.pressFill.style.width = pressure.toFixed(0) + '%';
   el.pressFill.style.background = recharging ? '#e4572e'
@@ -485,6 +625,10 @@ cv.addEventListener('pointercancel', pointerEnd);
 document.addEventListener('keydown', function(e){
   keys[e.code] = true;
   if (e.code === 'Space'){ input.space = true; if (e.preventDefault) e.preventDefault(); }
+  if (e.code === 'Digit1') setNozzle(0);
+  if (e.code === 'Digit2') setNozzle(1);
+  if (e.code === 'Digit3') setNozzle(2);
+  if (e.code === 'KeyQ') setNozzle((nozzle + 1) % NOZZLES.length);
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(e.code) >= 0 && e.preventDefault) e.preventDefault();
   readKeys();
@@ -506,6 +650,9 @@ if (document.addEventListener){
     if (document.hidden) setPaused(true);
   });
 }
+el.btnFan.addEventListener('click', function(){ setNozzle(0); });
+el.btnJet.addEventListener('click', function(){ setNozzle(1); });
+el.btnTurbo.addEventListener('click', function(){ setNozzle(2); });
 el.btnPause.addEventListener('click', function(){ togglePause(); });
 el.btnResume.addEventListener('click', function(){ setPaused(false); });
 el.btnMute.addEventListener('click', function(){ audioInit(); setMuted(!audio.muted); });
@@ -532,14 +679,22 @@ window.PW = {
   setPaused: setPaused,
   togglePause: togglePause,
   setSpray: function(b){ input.space = !!b; },
+  setNozzle: setNozzle,
   setAim: function(x, y){ aim.x = x; aim.y = y; },
   setMove: function(dx, dy){ input.kx = dx; input.ky = dy; },
   moveTo: function(x, y){ eric.x = x; eric.y = y; },
   debugSetDirt: function(v){ for (var i = 0; i < NTILES; i++) dirt[i] = v; },
+  dirtAt: function(tx, ty){ return dirt[ty * COLS + tx]; },
+  debugTile: function(tx, ty, v, s){
+    var i = ty * COLS + tx;
+    dirt[i] = v; stubborn[i] = s ? 1 : 0; tileDone[i] = 0; tileCounted[i] = 0;
+  },
   state: function(){
     return { mode: mode, paused: paused, pct: cleanPct(), elapsed: elapsed,
       pressure: pressure, recharging: recharging, spraying: spraying,
       totalDirt: totalDirt(), stubbornCleaned: stubbornCleaned, score: score,
+      nozzle: nozzle, milestonesHit: milestonesHit,
+      particles: particles.length,
       eric: { x: eric.x, y: eric.y } };
   }
 };

@@ -173,6 +173,63 @@ stepN(PW, 10, 0.05);
 ok(PW.state().eric.x > x0 + 20, 'Eric moves with input (' + x0.toFixed(0) + ' -> ' + PW.state().eric.x.toFixed(0) + ')');
 PW.setMove(0, 0);
 
+/* ---------------- 7. nozzles ---------------- */
+console.log('nozzles:');
+PW = makeGame(SRC); PW.start();
+ok(PW.state().nozzle === 0, 'starts on the Fan nozzle');
+PW.setNozzle(1);
+ok(PW.state().nozzle === 1, 'setNozzle(1) selects Jet');
+PW.setNozzle(2);
+ok(PW.state().nozzle === 2, 'setNozzle(2) selects Turbo');
+PW.setNozzle(9);
+ok(PW.state().nozzle === 2, 'out-of-range nozzle ignored');
+PW.setNozzle(0);
+/* Jet bites a single stubborn tile harder than Fan: same tile, same
+   dirt, same stubborn flag, measured per-tile so cone width can't
+   blur the comparison (Fan wins on total area, Jet wins on bite). */
+function tileCutWith(nozzleIdx) {
+  const G = makeGame(SRC); G.start();
+  G.debugTile(11, 6, 2.0, 1);           /* one known stubborn tile on a live roof */
+  G.setNozzle(nozzleIdx);
+  G.moveTo(11 * 40 + 20, 6 * 40 + 20 + 80);  /* park Eric 80px below it */
+  G.setAim(11 * 40 + 20, 6 * 40 + 20);       /* aim dead at it */
+  G.setSpray(true);
+  stepN(G, 10, 0.05);                   /* half a second */
+  return 2.0 - G.dirtAt(11, 6);
+}
+const fanCut = tileCutWith(0), jetCut = tileCutWith(1);
+ok(jetCut > fanCut * 1.3, 'Jet bites stubborn grime harder than Fan (' +
+  fanCut.toFixed(2) + ' vs ' + jetCut.toFixed(2) + ' in 0.5s)');
+/* Jet also drinks the tank faster */
+PW = makeGame(SRC); PW.start();
+PW.setNozzle(1);
+PW.moveTo(460, 320); PW.setAim(460, 60); PW.setSpray(true);
+stepN(PW, 20, 0.05);
+const jetPressure = PW.state().pressure;
+PW = makeGame(SRC); PW.start();
+PW.moveTo(460, 320); PW.setAim(460, 60); PW.setSpray(true);
+stepN(PW, 20, 0.05);
+ok(jetPressure < PW.state().pressure, 'Jet drains pressure faster than Fan');
+
+/* ---------------- 8. live score + sparkles ---------------- */
+console.log('score & juice:');
+PW = makeGame(SRC); PW.start();
+ok(PW.state().score === 0, 'score starts at 0');
+[[460, 560], [200, 320], [700, 320]].forEach(function(pos){
+  PW.moveTo(pos[0], pos[1]);
+  PW.setAim(pos[0], pos[1] - 260);
+  PW.setSpray(true);
+  stepN(PW, 20, 0.05);
+});
+ok(PW.state().score > 0, 'cleaning tiles pays live score (' + PW.state().score + ')');
+ok(PW.state().particles > 0, 'spray/sparkle particles are alive while working');
+
+/* negative control C: no spray -> no score, no milestones */
+PW = makeGame(SRC); PW.start();
+stepN(PW, 40, 0.05);
+ok(PW.state().score === 0, 'no score without spraying');
+ok(PW.state().milestonesHit === 0, 'no milestones without progress');
+
 /* ---------------- summary ---------------- */
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
