@@ -60,3 +60,7 @@ must not falsely win).
 
 *Eric's Florida Jobs* — more Florida gigs for Eric are on the board:
 palm-tree coconut trimming, iguana patrol, and a crotch-rocket run.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
