@@ -230,6 +230,54 @@ stepN(PW, 40, 0.05);
 ok(PW.state().score === 0, 'no score without spraying');
 ok(PW.state().milestonesHit === 0, 'no milestones without progress');
 
+/* ---------------- 9. dirty-tile highlight from 90% clean ---------------- */
+console.log('dirty-tile highlight:');
+/* index = ty * COLS + tx, with COLS = 23 (mirrors the board layout) */
+function idx(tx, ty) { return ty * 23 + tx; }
+function sameSet(a, b) {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort((x, y) => x - y), sb = [...b].sort((x, y) => x - y);
+  return sa.every((v, i) => v === sb[i]);
+}
+/* >= 90% clean: highlight set is exactly the tiles above the clean
+   threshold (CLEAN_EPS = 0.08). A tile at exactly 0.08 is clean and
+   must not appear; tiles at/below it stay unhighlighted. */
+PW = makeGame(SRC); PW.start();
+PW.debugSetDirt(0);
+PW.debugTile(2, 3, 2.0, 1);    /* stubborn, well above threshold */
+PW.debugTile(5, 3, 0.5, 0);    /* regular grime above threshold */
+PW.debugTile(7, 3, 0.09, 0);   /* just above threshold */
+PW.debugTile(9, 3, 0.08, 0);   /* exactly at threshold: counts clean */
+PW.debugTile(11, 3, 0.02, 0);  /* below threshold: counts clean */
+ok(PW.state().pct >= 90, 'fixture is at >= 90% clean (got ' + PW.state().pct.toFixed(2) + '%)');
+ok(sameSet(PW.highlightedTiles(), [idx(2, 3), idx(5, 3), idx(7, 3)]),
+  'at >= 90% clean, highlighted tiles are exactly those above the clean threshold (got [' +
+  PW.highlightedTiles().join(',') + '])');
+PW.step(0.05);   /* render path with an active highlight set must not throw */
+ok(true, 'render with highlighted tiles runs');
+
+/* below 90% clean: no highlights, even with plenty of dirty tiles */
+PW = makeGame(SRC); PW.start();
+PW.debugSetDirt(0);
+for (let t = 0; t < 40; t++) PW.debugTile(t % 23, Math.floor(t / 23), 2.0, 1);
+ok(PW.state().pct < 90, 'fixture is below 90% clean (got ' + PW.state().pct.toFixed(2) + '%)');
+ok(PW.highlightedTiles().length === 0, 'below 90% clean the highlight set is empty');
+
+/* a fresh dirty roof highlights nothing */
+PW = makeGame(SRC); PW.start();
+ok(PW.highlightedTiles().length === 0, 'fresh roof (near 0% clean) highlights nothing');
+
+/* negative control D: mutated build with an unreachable highlight
+   threshold must highlight nothing even near the win */
+console.log('negative control (mutated highlight threshold):');
+const MUT_HL = SRC.replace('var HIGHLIGHT_PCT = 90;', 'var HIGHLIGHT_PCT = 101;');
+ok(MUT_HL !== SRC, 'highlight mutation applied to source copy');
+PW = makeGame(MUT_HL); PW.start();
+PW.debugSetDirt(0);
+PW.debugTile(2, 3, 2.0, 1);
+ok(PW.state().pct >= 90 && PW.highlightedTiles().length === 0,
+  'mutated build (HIGHLIGHT_PCT=101) highlights nothing at >= 90% clean');
+
 /* ---------------- summary ---------------- */
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

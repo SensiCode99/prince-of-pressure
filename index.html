@@ -113,6 +113,7 @@ var W = 920, H = 640;
 var TILE = 40, COLS = 23, ROWS = 16, NTILES = COLS * ROWS;
 var WIN_PCT = 98;              /* % of grime that must be gone to win */
 var CLEAN_EPS = 0.08;          /* a tile counts clean at/below this dirt */
+var HIGHLIGHT_PCT = 90;        /* from this % clean, remaining dirty tiles pulse */
 var SPRAY_RANGE = 138;         /* spray reach in px (Fan nozzle) */
 var SPRAY_HALF = 0.46;         /* spray cone half-angle, radians (Fan nozzle) */
 var CLEAN_RATE = 1.55;         /* dirt removed per second at cone centre (Fan) */
@@ -268,6 +269,16 @@ function totalDirt(){
 }
 function cleanPct(){
   return 100 * (1 - totalDirt() / initialDirt);
+}
+/* Tiles still above the clean threshold once a run is nearly done.
+   Below HIGHLIGHT_PCT the set is empty, so the endgame highlight only
+   appears when the remaining grime is otherwise hard to spot. */
+function highlightedTiles(){
+  var out = [];
+  if (cleanPct() < HIGHLIGHT_PCT) return out;
+  for (var i = 0; i < NTILES; i++)
+    if (dirt[i] > CLEAN_EPS) out.push(i);
+  return out;
 }
 
 /* ================= game flow ================= */
@@ -490,6 +501,24 @@ function render(){
   ctx.fillStyle = 'rgba(90,40,18,0.5)';
   ctx.fillRect(0, 0, W, 7); ctx.fillRect(0, H - 7, W, 7);
 
+  /* endgame aid: from HIGHLIGHT_PCT clean, tiles still above the clean
+     threshold get a soft pulsing outline in the HUD gold, so the last
+     grime is findable instead of a pixel-hunt */
+  var hlTiles = highlightedTiles();
+  if (hlTiles.length){
+    var pulse = 0.5 + 0.5 * Math.sin(renderTime * 3.2);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,215,94,' + (0.28 + 0.32 * pulse).toFixed(3) + ')';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(255,215,94,' + (0.30 + 0.30 * pulse).toFixed(3) + ')';
+    ctx.shadowBlur = 5 + 5 * pulse;
+    for (i = 0; i < hlTiles.length; i++){
+      var hx = (hlTiles[i] % COLS) * TILE, hy = Math.floor(hlTiles[i] / COLS) * TILE;
+      ctx.strokeRect(hx + 2.5, hy + 2.5, TILE - 5, TILE - 5);
+    }
+    ctx.restore();
+  }
+
   /* spray cone + droplets */
   if (spraying && mode === 'playing'){
     var noz = NOZZLES[nozzle];
@@ -661,7 +690,9 @@ el.btnAgain.addEventListener('click', startGame);
 
 /* ================= main loop ================= */
 var lastT = 0;
+var renderTime = 0;            /* seconds clock driving the highlight pulse */
 function frame(t){
+  renderTime = (t || 0) / 1000;
   var dt = Math.min(0.05, ((t || 0) - lastT) / 1000 || 0);
   lastT = t || 0;
   if (dt > 0) update(dt);
@@ -685,6 +716,7 @@ window.PW = {
   moveTo: function(x, y){ eric.x = x; eric.y = y; },
   debugSetDirt: function(v){ for (var i = 0; i < NTILES; i++) dirt[i] = v; },
   dirtAt: function(tx, ty){ return dirt[ty * COLS + tx]; },
+  highlightedTiles: function(){ return highlightedTiles(); },
   debugTile: function(tx, ty, v, s){
     var i = ty * COLS + tx;
     dirt[i] = v; stubborn[i] = s ? 1 : 0; tileDone[i] = 0; tileCounted[i] = 0;
